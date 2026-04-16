@@ -1,0 +1,266 @@
+openapi: 3.0.0
+
+# ──────────────────────────────────────────────────
+#  General API info
+# ──────────────────────────────────────────────────
+info:
+  title: Simple Auth API
+  version: 1.0.0
+  description: |
+    REST API for user authentication.
+    Covers three endpoints:
+      • POST /login          — authenticate an existing user
+      • POST /register       — create a new account
+      • POST /reset-password — request a password-reset e-mail
+
+servers:
+  - url: http://localhost:8080/api
+    description: Local development server
+
+# ──────────────────────────────────────────────────
+#  Security scheme (JWT Bearer)
+# ──────────────────────────────────────────────────
+components:
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ── Reusable schemas ────────────────────────────
+  schemas:
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: alice
+        password:
+          type: string
+          format: password
+          example: "MySecret123!"
+
+    LoginResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        expiresIn:
+          type: integer
+          description: Token lifetime in seconds
+          example: 3600
+
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          example: bob
+        email:
+          type: string
+          format: email
+          example: bob@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: "StrongPass#99"
+
+    RegisterResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        username:
+          type: string
+          example: bob
+        email:
+          type: string
+          example: bob@example.com
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-01-15T10:30:00Z"
+
+    ResetPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+
+    ResetPasswordResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Password reset link sent to alice@example.com"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Invalid credentials"
+        statusCode:
+          type: integer
+          example: 401
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-01-15T10:30:00Z"
+
+# ──────────────────────────────────────────────────
+#  Endpoints
+# ──────────────────────────────────────────────────
+paths:
+
+  # ── 1. LOGIN ────────────────────────────────────
+  /login:
+    post:
+      tags: [Authentication]
+      summary: Authenticate a user
+      description: |
+        Accepts username + password.
+        On success returns a JWT Bearer token.
+        On failure returns 401 with an error message.
+      operationId: loginUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              username: alice
+              password: "MySecret123!"
+      responses:
+        '200':
+          description: Login successful — JWT token returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+                expiresIn: 3600
+        '400':
+          description: Missing or malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "username and password are required"
+                statusCode: 400
+                timestamp: "2025-01-15T10:30:00Z"
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Invalid credentials"
+                statusCode: 401
+                timestamp: "2025-01-15T10:30:00Z"
+
+  # ── 2. REGISTER ─────────────────────────────────
+  /register:
+    post:
+      tags: [Authentication]
+      summary: Register a new user account
+      description: |
+        Creates a new user with hashed password.
+        Returns the created user object (without password).
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              username: bob
+              email: bob@example.com
+              password: "StrongPass#99"
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+              example:
+                id: 42
+                username: bob
+                email: bob@example.com
+                createdAt: "2025-01-15T10:30:00Z"
+        '400':
+          description: Validation error (missing fields, weak password, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Password must be at least 8 characters"
+                statusCode: 400
+                timestamp: "2025-01-15T10:30:00Z"
+        '409':
+          description: Username or email already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Username 'bob' is already taken"
+                statusCode: 409
+                timestamp: "2025-01-15T10:30:00Z"
+
+  # ── 3. RESET PASSWORD ───────────────────────────
+  /reset-password:
+    post:
+      tags: [Authentication]
+      summary: Request a password reset e-mail
+      description: |
+        Sends a password-reset link to the provided e-mail address
+        if it belongs to a registered user.
+        Always returns 200 to avoid user enumeration.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+            example:
+              email: alice@example.com
+      responses:
+        '200':
+          description: Reset e-mail sent (or silently ignored if e-mail not found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResetPasswordResponse'
+              example:
+                message: "Password reset link sent to alice@example.com"
+        '400':
+          description: Invalid or missing e-mail field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "Valid email address is required"
+                statusCode: 400
+                timestamp: "2025-01-15T10:30:00Z"

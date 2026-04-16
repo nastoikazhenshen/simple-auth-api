@@ -1,0 +1,80 @@
+@startuml Login Sequence Diagram
+
+' ─────────────────────────────────────────
+'  Styling
+' ─────────────────────────────────────────
+skinparam sequenceArrowThickness 1.5
+skinparam sequenceParticipantBorderThickness 1.5
+skinparam sequenceLifeLineBorderColor #888888
+skinparam backgroundColor #FFFFFF
+skinparam sequenceParticipantBackgroundColor #EEF2FF
+skinparam sequenceParticipantBorderColor #5B5EA6
+skinparam sequenceArrowColor #333333
+skinparam noteBorderColor #AAAAAA
+skinparam noteBackgroundColor #FFFDE7
+
+title Login Flow — Sequence Diagram
+
+' ─────────────────────────────────────────
+'  Actors / Participants
+' ─────────────────────────────────────────
+actor        "User"       as U
+participant  "Web Server" as WS
+database     "Database"   as DB
+
+' ─────────────────────────────────────────
+'  Step 1 – User submits credentials
+' ─────────────────────────────────────────
+U  -> WS : POST /login\n{ "username": "alice", "password": "secret" }
+activate WS
+
+note right of WS
+  Receives JSON body,
+  validates that fields
+  are not empty
+end note
+
+' ─────────────────────────────────────────
+'  Step 2 – Query database
+' ─────────────────────────────────────────
+WS -> DB : SELECT id, username, password_hash\n         FROM users\n         WHERE username = 'alice'
+activate DB
+
+' ─────────────────────────────────────────
+'  Step 3 – Database returns result
+' ─────────────────────────────────────────
+alt User found
+    DB --> WS : { id: 1, username: "alice", password_hash: "$2b$..." }
+else User NOT found
+    DB --> WS : null / empty result set
+end
+deactivate DB
+
+' ─────────────────────────────────────────
+'  Step 4 – Web Server validates password
+' ─────────────────────────────────────────
+note over WS
+  BCrypt.verify(inputPassword, storedHash)
+  Returns true / false
+end note
+
+' ─────────────────────────────────────────
+'  Step 5a – SUCCESS
+' ─────────────────────────────────────────
+alt Credentials valid
+    WS --> U : HTTP 200 OK\n{ "token": "eyJhbGci..." }
+    note left of U
+      Client stores JWT in
+      localStorage / cookie
+    end note
+
+' ─────────────────────────────────────────
+'  Step 5b – FAILURE
+' ─────────────────────────────────────────
+else Credentials invalid
+    WS --> U : HTTP 401 Unauthorized\n{ "error": "Invalid credentials" }
+end
+
+deactivate WS
+
+@enduml
